@@ -20,7 +20,7 @@ bubblewrap` on Debian/Ubuntu), `rsync` (for snapshots).
 From source:
 
 ```sh
-git clone https://github.com/rayanalpha/mantrap
+git clone https://github.com/arynull/mantrap
 cd mantrap
 pip install .
 ```
