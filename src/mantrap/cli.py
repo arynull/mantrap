@@ -219,7 +219,11 @@ def cmd_run(
             print(f"error: {exc}", file=sys.stderr)
             return 2
     if dry_run:
-        return _cmd_dry_run(policy_path, policy, workload, secrets)
+        try:
+            return _cmd_dry_run(policy_path, policy, workload, secrets)
+        except SandboxError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     if auto_rollback:
         snapshot = True  # rolling back needs a pre-run snapshot
     snap_meta = None
