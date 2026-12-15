@@ -31,7 +31,7 @@ install from source as above.
 Verify the install:
 
 ```sh
-mantrap --version   # 1.3.0
+mantrap --version   # 1.7.0
 mantrap doctor      # one line per environment check
 ```
 
