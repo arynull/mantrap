@@ -255,13 +255,13 @@ class GateSession:
     def check_fs_writes(self, write_mounts: list[str]) -> Literal["allow"]:
         """Gate requested write mounts before the sandbox starts.
 
-        The first matching mount in order decides; deny raises
-        GateDenied. No match allows silently (no audit record).
+        Every mount is checked; deny raises GateDenied. No match
+        allows silently (no audit record).
         """
         for mount in write_mounts:
             rule = self.decide("fs.write", mount)
             if rule is not None:
-                return self._enforce_start(rule, f"write mount {mount}")
+                self._enforce_start(rule, f"write mount {mount}")
         return "allow"
 
     def _enforce_start(self, rule: GateRule, detail: str) -> Literal["allow"]:
