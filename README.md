@@ -17,7 +17,11 @@ two interlocking doors. Nothing passes until it is authorized.
 Requirements: Linux, Python 3.10+, `bubblewrap` (`apt install
 bubblewrap` on Debian/Ubuntu), `rsync` (for snapshots).
 
-From source:
+```sh
+pip install mantrap
+```
+
+Or from source:
 
 ```sh
 git clone https://github.com/arynull/mantrap
@@ -25,13 +29,10 @@ cd mantrap
 pip install .
 ```
 
-A PyPI release (`pip install mantrap`) is planned; until then,
-install from source as above.
-
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.0
+mantrap --version   # 1.7.1
 mantrap doctor      # one line per environment check
 ```
 
