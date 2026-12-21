@@ -12,6 +12,8 @@ enforced, mantrap refuses to run — it never runs exposed.
 The name comes from physical security: a mantrap is a small room with
 two interlocking doors. Nothing passes until it is authorized.
 
+![mantrap demo: /home is invisible, DNS does not resolve, the environment is empty](assets/demo.gif)
+
 ## Install
 
 Requirements: Linux, Python 3.10+, `bubblewrap` (`apt install
