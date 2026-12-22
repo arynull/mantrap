@@ -38,3 +38,50 @@ jobs:
           # without executing anything: exercises the full config path
           $M run --dry-run -- echo hello | grep -q "dry-run"
           echo "smoke OK"
+
+  sandbox-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          # Ubuntu 24.04 restricts unprivileged user namespaces by default
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --version
+      - name: Exercise the isolation boundary
+        run: |
+          pip install --quiet .
+          mkdir -p /tmp/mt-ws && cd /tmp/mt-ws
+          mkdir workspace
+          cat > mantrap.yaml <<YAML
+          fs:
+            read: [/usr, /bin, /lib, /lib64, /etc]
+            write: [/tmp/mt-ws/workspace]
+          env:
+            allow: [PATH]
+          network:
+            mode: none
+          YAML
+          export SECRET_LEAK_CHECK=hunter2
+          # allowed write lands in the workspace
+          mantrap run -- sh -c 'echo inside > /tmp/mt-ws/workspace/ok.txt'
+          grep -q inside /tmp/mt-ws/workspace/ok.txt
+          # write outside the workspace is denied and creates nothing
+          if mantrap run -- sh -c 'echo x > /etc/mt-escape'; then
+            echo "FAIL: write to /etc succeeded" >&2; exit 1
+          fi
+          test ! -e /etc/mt-escape
+          # host environment does not leak into the sandbox
+          out=$(mantrap run -- sh -c 'echo "leak=[$SECRET_LEAK_CHECK]"')
+          test "$out" = "leak=[]"
+          # no network route out
+          if mantrap run -- /usr/bin/python3 -c \
+            'import socket; socket.create_connection(("1.1.1.1", 443), timeout=3)'; then
+            echo "FAIL: network reachable" >&2; exit 1
+          fi
+          echo "isolation boundary OK"
