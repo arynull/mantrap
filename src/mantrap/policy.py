@@ -12,6 +12,7 @@ run is refused before anything executes.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -229,8 +230,12 @@ def load_policy(path: Path) -> tuple[Policy, str]:
             )
 
     timeout = limits.get("timeout", DEFAULT_TIMEOUT_S)
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
-        raise PolicyError("policy key 'limits.timeout' must be a number")
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+    ):
+        raise PolicyError("policy key 'limits.timeout' must be a finite number")
     if timeout <= 0:
         raise PolicyError("policy key 'limits.timeout' must be positive")
 
@@ -248,9 +253,14 @@ def load_policy(path: Path) -> tuple[Policy, str]:
     audit_max_mb = limits.get("audit_max_mb", 512)
     if audit_max_mb is None:
         audit_max_mb = 512
-    if isinstance(audit_max_mb, bool) or not isinstance(audit_max_mb, (int, float)):
+    if (
+        isinstance(audit_max_mb, bool)
+        or not isinstance(audit_max_mb, (int, float))
+        or not math.isfinite(audit_max_mb)
+    ):
         raise PolicyError(
-            "policy key 'limits.audit_max_mb' must be a number (0 disables the cap)"
+            "policy key 'limits.audit_max_mb' must be a finite number "
+            "(0 disables the cap)"
         )
     if audit_max_mb < 0:
         raise PolicyError(
