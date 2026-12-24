@@ -34,7 +34,7 @@ pip install .
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.2
+mantrap --version   # 1.7.3
 mantrap doctor      # one line per environment check
 ```
 
