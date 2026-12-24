@@ -246,9 +246,14 @@ class GateSession:
 
         No matching rule allows silently (no audit record).
         """
-        for candidate in self.exec_candidates(argv0):
-            rule = self.decide("exec.path", candidate)
-            if rule is not None:
+        candidates = self.exec_candidates(argv0)
+        for rule in self.rules:
+            if rule.match_kind != "exec.path":
+                continue
+            if any(
+                fnmatch.fnmatchcase(candidate, rule.pattern)
+                for candidate in candidates
+            ):
                 return self._enforce_start(rule, f"exec {argv0}")
         return "allow"
 
