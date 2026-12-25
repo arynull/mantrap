@@ -38,6 +38,22 @@ MATCH_KINDS = ("exec.path", "net.domain", "fs.write")
 ACTIONS = ("allow", "deny", "ask")
 
 
+def _normalize_domain(text: str) -> str:
+    """Canonical domain spelling: stripped, one trailing dot
+    removed, lowercased, IDNA-encoded — the same normalization the
+    proxy allowlist applies, so a trailing-dot or unicode spelling
+    cannot slip past a rule written for the canonical name. Glob
+    metacharacters pass through the IDNA codec unchanged."""
+    host = text.strip()
+    if host.endswith("."):
+        host = host[:-1]
+    host = host.lower()
+    try:
+        return host.encode("idna").decode("ascii")
+    except (UnicodeError, ValueError):
+        return host
+
+
 class GateError(ValueError):
     """Raised when a `gates:` policy block is malformed (policy time)."""
 
@@ -118,7 +134,7 @@ def parse_gates(raw: object) -> list[GateRule]:
         elif not isinstance(description, str) or not description:
             raise GateError(f"{where}: 'description' must be a non-empty string")
         if kind == "net.domain":
-            pattern = pattern.lower()
+            pattern = _normalize_domain(pattern)
         rules.append(
             GateRule(
                 id=f"gate-{index}",
@@ -201,8 +217,9 @@ class GateSession:
         - ``exec.path``: ``fnmatch.fnmatchcase(value, pattern)``;
           candidate spellings canonicalized via ``exec_candidates``,
           pattern canonicalized at parse time.
-        - ``net.domain``: case-insensitive glob (pattern is stored
-          lowercased, value is lowered before matching).
+        - ``net.domain``: glob over the canonical spelling (pattern
+          and value both trailing-dot-stripped, lowercased, and
+          IDNA-encoded, matching the proxy allowlist).
         - ``fs.write``: value canonicalized with ``os.path.realpath``
           before the prefix compare; exact path or strict child
           (``/etc`` matches ``/etc`` and ``/etc/passwd`` but not
@@ -215,7 +232,7 @@ class GateSession:
                 if fnmatch.fnmatchcase(value, rule.pattern):
                     return rule
             elif kind == "net.domain":
-                if fnmatch.fnmatchcase(value.lower(), rule.pattern):
+                if fnmatch.fnmatchcase(_normalize_domain(value), rule.pattern):
                     return rule
             elif kind == "fs.write":
                 # resolve alias spellings to the canonical path before comparing
