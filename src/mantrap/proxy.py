@@ -26,7 +26,9 @@ contact, so denied domains are never even resolved):
   3. CONNECT port must be in allow_ports, else 403
      (reason port_not_allowed).
   4. Plain HTTP requires allow_plain_http, else 403
-     (reason plain_http_disabled).
+     (reason plain_http_disabled); its port must be 80 or in
+     allow_ports, else 403 (reason port_not_allowed) — an explicit
+     non-standard port in the URI is not a way around step 3.
   5. Name resolution on the host side (unless dns is "off", in
      which case hostnames are refused with 403 reason
      dns_disabled and only listed IP literals work). Unresolvable
@@ -931,6 +933,15 @@ class FilteringProxy:
                 port=port,
                 scheme="http",
                 reason="plain_http_disabled",
+            )
+            return
+        if port != 80 and port not in self.allow_ports:
+            self.deny(
+                conn,
+                domain=domain,
+                port=port,
+                scheme="http",
+                reason="port_not_allowed",
             )
             return
         ips, error = self.resolve(host)

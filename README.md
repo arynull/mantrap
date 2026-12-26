@@ -34,7 +34,7 @@ pip install .
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.4
+mantrap --version   # 1.7.5
 mantrap doctor      # one line per environment check
 ```
 
@@ -330,7 +330,7 @@ network:
   mode: none           # none | host | allowlist
   allow_domains: []    # e.g. [pypi.org, "*.pythonhosted.org"]
   allow_plain_http: false  # plain http:// through the proxy; default deny
-  allow_ports: [443]   # CONNECT targets restricted to these ports
+  allow_ports: [443]   # egress ports (plain HTTP: 80 or one of these)
   dns: host            # host | off (off: only literal-IP entries work)
   dns_pin_ttl: 60      # seconds a resolved name stays pinned to its IP
                        # set (anti-DNS-rebinding); integer >= 0, 0 disables
@@ -445,7 +445,8 @@ Why this is unbypassable without privileges:
   domain), case-insensitive, IDNA-aware; IP literals only when
   the literal itself is listed. Misses get 403 and a `net.deny`
   audit record.
-- Default-deny extras: plain HTTP needs `allow_plain_http: true`;
+- Default-deny extras: plain HTTP needs `allow_plain_http: true`
+  and goes to port 80 or an `allow_ports` port;
   `CONNECT` is restricted to `allow_ports` (default `[443]`);
   loopback/private/link-local upstream IPs are refused unless
   `allow_private_ips: true` (this blocks SSRF to
