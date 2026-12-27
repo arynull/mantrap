@@ -34,7 +34,7 @@ pip install .
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.5
+mantrap --version   # 1.7.6
 mantrap doctor      # one line per environment check
 ```
 
@@ -509,9 +509,12 @@ Rules evaluate in policy order; **the first match wins**
 three match kinds:
 
 - `exec.path`: glob against the binary (`fnmatch`); a bare
-  command like `curl` also matches its `PATH` resolution, so a
-  `/usr/bin/curl` glob catches `curl`. Checked before the
-  sandbox starts.
+  command like `curl` also matches its resolution under the
+  sandbox `PATH` (`/usr/bin:/bin`), so a `/usr/bin/curl` glob
+  catches `curl` even when a host shim shadows it on the host
+  `PATH`, and a relative path like `./tool` matches its
+  resolution under the sandbox working directory. Checked
+  before the sandbox starts.
 - `net.domain`: case-insensitive glob on the request domain.
   Checked per request by the proxy; a deny surfaces as a 403 to
   the workload, never as a run failure.

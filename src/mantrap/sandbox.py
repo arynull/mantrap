@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import seccomp as _seccomp
 from .audit import append_record
+from .gates import SANDBOX_PATH_DIRS
 from .policy import Policy, data_dir
 from .proxy import start_proxy
 
@@ -202,7 +203,7 @@ def build_bwrap_argv(
         cmd += ["--setenv", name, os.environ[name]]
     # A minimal PATH keeps toolchains working when the usual
     # locations are bound in (policies normally include them).
-    cmd += ["--setenv", "PATH", "/usr/bin:/bin"]
+    cmd += ["--setenv", "PATH", ":".join(SANDBOX_PATH_DIRS)]
     # Secrets are injected after env.allow so they cannot be shadowed;
     # policy validation forbids a NAME in both places anyway.
     resolved = secrets or {}
@@ -380,7 +381,9 @@ def run_workload(
         # Start-time gates: evaluated before anything is started.
         # GateDenied propagates to the caller (cli maps it to exit
         # 2); the session already wrote its gate.deny audit record.
-        gate_session.check_exec_path(workload[0])
+        gate_session.check_exec_path(
+            workload[0], cwd=policy.fs_write[0] if policy.fs_write else None
+        )
         gate_session.check_fs_writes(policy.fs_write)
     proxy_handle = None
     seccomp_fd: int | None = None
