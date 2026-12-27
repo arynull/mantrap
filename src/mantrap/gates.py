@@ -37,6 +37,8 @@ from typing import Literal
 MATCH_KINDS = ("exec.path", "net.domain", "fs.write")
 ACTIONS = ("allow", "deny", "ask")
 
+SANDBOX_PATH_DIRS = ("/usr/bin", "/bin")
+
 
 def _normalize_domain(text: str) -> str:
     """Canonical domain spelling: stripped, one trailing dot
@@ -243,27 +245,41 @@ class GateSession:
         return None
 
     @staticmethod
-    def exec_candidates(argv0: str) -> list[str]:
+    def exec_candidates(argv0: str, cwd: str | None = None) -> list[str]:
         """Candidate path spellings an `exec.path` glob may match.
 
         Raw spelling first plus canonical spellings, so symlink
-        aliases and ``..`` spellings match the same rule. Includes
-        the ``PATH`` resolution when argv0 names a bare command, so
-        a ``curl`` invocation matches a ``/usr/bin/curl`` glob.
+        aliases and ``..`` spellings match the same rule. A bare
+        command also matches its resolution under the sandbox
+        ``PATH`` (``/usr/bin:/bin``, set by sandbox.py regardless of
+        the host ``PATH``), so a host shim earlier on the host
+        ``PATH`` cannot hide the binary the sandbox will run. A
+        relative path also matches its resolution under the
+        sandbox working directory ``cwd`` when given, not only the
+        host cwd.
         """
         if "/" in argv0:
-            return list(dict.fromkeys([argv0, os.path.realpath(argv0)]))
+            candidates = [argv0, os.path.realpath(argv0)]
+            if cwd is not None and not os.path.isabs(argv0):
+                joined = os.path.normpath(os.path.join(cwd, argv0))
+                candidates += [joined, os.path.realpath(joined)]
+            return list(dict.fromkeys(candidates))
+        candidates = [argv0]
+        for directory in SANDBOX_PATH_DIRS:
+            candidate = os.path.join(directory, argv0)
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                candidates += [candidate, os.path.realpath(candidate)]
         resolved = shutil.which(argv0)
         if resolved:
-            return list(dict.fromkeys([argv0, resolved, os.path.realpath(resolved)]))
-        return [argv0]
+            candidates += [resolved, os.path.realpath(resolved)]
+        return list(dict.fromkeys(candidates))
 
-    def check_exec_path(self, argv0: str) -> Literal["allow"]:
+    def check_exec_path(self, argv0: str, cwd: str | None = None) -> Literal["allow"]:
         """Gate an exec before it starts; deny raises GateDenied.
 
         No matching rule allows silently (no audit record).
         """
-        candidates = self.exec_candidates(argv0)
+        candidates = self.exec_candidates(argv0, cwd=cwd)
         for rule in self.rules:
             if rule.match_kind != "exec.path":
                 continue
