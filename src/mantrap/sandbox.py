@@ -20,7 +20,7 @@ from pathlib import Path
 from . import seccomp as _seccomp
 from .audit import append_record
 from .gates import SANDBOX_PATH_DIRS
-from .policy import Policy, data_dir
+from .policy import PROXY_ENV_VARS, Policy, data_dir
 from .proxy import start_proxy
 
 BWRAP = "bwrap"
@@ -201,16 +201,18 @@ def build_bwrap_argv(
                 "is not set in the caller's environment; refusing to run"
             )
         cmd += ["--setenv", name, os.environ[name]]
-    # A minimal PATH keeps toolchains working when the usual
-    # locations are bound in (policies normally include them).
-    cmd += ["--setenv", "PATH", ":".join(SANDBOX_PATH_DIRS)]
     # Secrets are injected after env.allow so they cannot be shadowed;
     # policy validation forbids a NAME in both places anyway.
     resolved = secrets or {}
     for name in sorted(resolved):
         cmd += ["--setenv", name, resolved[name]]
+    # mantrap-managed variables go last so nothing above can override
+    # them: the exec gate matches bare commands against this PATH,
+    # and allowlist egress must go through the relay. Policy
+    # validation rejects these names in env.allow and secrets.
+    cmd += ["--setenv", "PATH", ":".join(SANDBOX_PATH_DIRS)]
     if mode == "allowlist":
-        for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        for var in PROXY_ENV_VARS:
             cmd += ["--setenv", var, RELAY_URL]
     if policy.fs_write:
         cmd += ["--chdir", policy.fs_write[0]]

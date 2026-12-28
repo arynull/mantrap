@@ -48,6 +48,7 @@ KNOWN_NETWORK_KEYS = {
     "allow_private_ips",
 }
 SECRET_SOURCES = ("env", "file", "keyring")
+PROXY_ENV_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
 SECRET_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 DEFAULT_ALLOW_PORTS = [443]
 # Seconds a resolved name stays pinned to the IP set of its first
@@ -379,6 +380,22 @@ def load_policy(path: Path) -> tuple[Policy, str]:
                 "a variable has exactly one source of truth"
             )
         secrets[name] = {kind: arg}
+
+    reserved = {"PATH"}
+    if mode == "allowlist":
+        reserved.update(PROXY_ENV_VARS)
+    for name in allow:
+        if name in reserved:
+            raise PolicyError(
+                f"'env.allow' may not list {name!r}: mantrap sets it "
+                "inside the sandbox itself"
+            )
+    for name in secrets:
+        if name in reserved:
+            raise PolicyError(
+                f"secret {name!r} is reserved: mantrap sets it "
+                "inside the sandbox itself"
+            )
 
     gates = parse_gates(data.get("gates"))
 
