@@ -34,7 +34,7 @@ pip install .
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.6
+mantrap --version   # 1.7.7
 mantrap doctor      # one line per environment check
 ```
 
@@ -309,8 +309,8 @@ fs:
 
 env:
   allow:           # env vars copied from the caller; no wildcards
-    - PATH
     - HOME
+    - TERM
 
 secrets:           # credential broker: NAME -> exactly one source
   GH_TOKEN: {env: GH_TOKEN}            # from mantrap's own environment
@@ -352,6 +352,11 @@ Rules: paths must be absolute, must exist, and must not escape via
 missing from the caller's environment is a fail-closed error. A
 secret NAME may not also appear in `env.allow` — one variable, one
 source of truth. Secret names must match `[A-Za-z_][A-Za-z0-9_]*`.
+`PATH` is reserved — mantrap always sets the sandbox `PATH` to
+`/usr/bin:/bin` itself, so it may appear in neither `env.allow` nor
+`secrets:`; in allowlist mode the proxy variables (`HTTP_PROXY`,
+`HTTPS_PROXY`, `http_proxy`, `https_proxy`) are reserved the same
+way, since egress must go through the relay.
 
 ## How isolation works
 
