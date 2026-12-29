@@ -14,7 +14,9 @@ Verification (``mantrap audit --verify``) recomputes every link and
 every signature from the log alone: public keys come from the
 ``key.gen`` / ``key.rotate`` records in the log, so no private key
 is needed. Any flipped byte breaks the chain at the next record
-and is reported with the record number.
+and is reported with the record number. It also cross-checks the
+tip sentinel, so a truncated or deleted log fails verification
+even though the surviving chain is internally intact.
 
 Verify-on-start (``verify_tip``, run by every ``run``/``exec``):
 a bounded, fail-closed preflight over the tail of the log. It walks
@@ -396,6 +398,47 @@ def check_signature(
     return None
 
 
+def _check_tip_sentinel(records: list, tip: dict | None) -> str | None:
+    """Cross-check the log against the tip sentinel; error text or None.
+
+    Shared by ``verify_tip`` and ``verify_log`` so the deletion/
+    truncation guard exists exactly once: a missing log that still
+    has a sentinel, a log shorter than the sentinel, or a record at
+    the sentinel's position that no longer hashes to its tip all
+    fail closed. A missing or empty log with no sentinel is a fresh
+    install and passes (v0.1 forward compatibility). A sentinel
+    that lags the log (a crash between the two writes) is accepted
+    by re-anchoring at its recorded position.
+    """
+    if tip is None:
+        return None
+    if not records:
+        return f"audit log missing — expected {tip.get('records', '?')} records"
+    expected_count = tip.get("records")
+    expected_tip = tip.get("tip_hash")
+    if (
+        isinstance(expected_count, bool)
+        or not isinstance(expected_count, int)
+        or expected_count < 1
+        or not isinstance(expected_tip, str)
+    ):
+        return "audit tip sentinel is malformed — refusing to run"
+    total = len(records)
+    if total < expected_count:
+        return (
+            f"audit log truncated — sentinel expects "
+            f"{expected_count} records, log has {total}"
+        )
+    anchor = records[expected_count - 1][1]
+    if record_hash(anchor) != expected_tip:
+        return (
+            f"record #{expected_count} "
+            f"({anchor.get('type', '?')}): does not match the "
+            "audit tip sentinel — the log was modified or truncated"
+        )
+    return None
+
+
 def verify_tip(directory: Path | None = None) -> VerifyResult:
     """Fail-closed preflight over the log, run before every start.
 
@@ -432,57 +475,12 @@ def verify_tip(directory: Path | None = None) -> VerifyResult:
     except AuditError as exc:
         return VerifyResult(ok=False, records=0, signatures=0, error=str(exc))
 
-    if not records:
-        if tip is not None:
-            return VerifyResult(
-                ok=False,
-                records=0,
-                signatures=0,
-                error=(
-                    f"audit log missing — expected {tip.get('records', '?')} records"
-                ),
-            )
-        return VerifyResult(ok=True, records=0, signatures=0)
-
     total = len(records)
-
-    # --- sentinel vs the log we can actually see -----------------------
-    if tip is not None:
-        expected_count = tip.get("records")
-        expected_tip = tip.get("tip_hash")
-        if not isinstance(expected_count, int) or not isinstance(expected_tip, str):
-            return VerifyResult(
-                ok=False,
-                records=total,
-                signatures=0,
-                error="audit tip sentinel is malformed — refusing to run",
-            )
-        if total < expected_count:
-            return VerifyResult(
-                ok=False,
-                records=total,
-                signatures=0,
-                error=(
-                    f"audit log truncated — sentinel expects "
-                    f"{expected_count} records, log has {total}"
-                ),
-            )
-        # Either the sentinel is current, or it lags the log by a few
-        # appends (a crash between the two writes). Re-anchor it at
-        # the position it recorded instead of demanding equality.
-        anchor = records[expected_count - 1][1]
-        if record_hash(anchor) != expected_tip:
-            return VerifyResult(
-                ok=False,
-                records=total,
-                signatures=0,
-                error=(
-                    f"record #{expected_count} "
-                    f"({anchor.get('type', '?')}): does not match the "
-                    "audit tip sentinel — the log was modified or "
-                    "truncated"
-                ),
-            )
+    sentinel_error = _check_tip_sentinel(records, tip)
+    if sentinel_error is not None:
+        return VerifyResult(ok=False, records=total, signatures=0, error=sentinel_error)
+    if not records:
+        return VerifyResult(ok=True, records=0, signatures=0)
 
     # --- walk every link; validate key records on the way -------------
     keyring: dict[str, bytes] = {}
@@ -548,11 +546,19 @@ def verify_tip(directory: Path | None = None) -> VerifyResult:
 
 
 def verify_log(directory: Path | None = None) -> VerifyResult:
-    """Re-check the hash chain and every signature.
+    """Re-check the hash chain, every signature, and the tip sentinel.
 
     Returns a VerifyResult; on failure ``error`` names the first
-    broken record (number, type, reason).
+    broken record (number, type, reason). The sentinel cross-check
+    runs after the chain walk, so a modified record is still
+    reported by its broken link, while a truncated or deleted log
+    — whose surviving chain is intact — fails on the sentinel.
     """
+    target_dir = directory if directory is not None else data_dir()
+    try:
+        tip = _read_tip(target_dir)
+    except AuditError as exc:
+        return VerifyResult(ok=False, records=0, signatures=0, error=str(exc))
     keyring: dict[str, bytes] = {}
     prev_record: dict | None = None
     prev_lineno = 0
@@ -601,4 +607,9 @@ def verify_log(directory: Path | None = None) -> VerifyResult:
                 )
         prev_record = record
         prev_lineno = lineno
+    sentinel_error = _check_tip_sentinel(records, tip)
+    if sentinel_error is not None:
+        return VerifyResult(
+            ok=False, records=total, signatures=sig_count, error=sentinel_error
+        )
     return VerifyResult(ok=True, records=total, signatures=sig_count)
