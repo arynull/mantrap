@@ -118,9 +118,9 @@ def parse_gates(raw: object) -> list[GateRule]:
             )
         if not isinstance(pattern, str) or not pattern:
             raise GateError(f"{where}: match pattern must be a non-empty string")
-        if kind == "fs.write" and not os.path.isabs(pattern):
+        if kind in ("exec.path", "fs.write") and not os.path.isabs(pattern):
             raise GateError(
-                f"{where}: fs.write pattern must be an absolute path (got {pattern!r})"
+                f"{where}: {kind} pattern must be an absolute path (got {pattern!r})"
             )
         action = entry["action"]
         if action not in ACTIONS:

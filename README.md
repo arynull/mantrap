@@ -34,7 +34,7 @@ pip install .
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.8
+mantrap --version   # 1.7.9
 mantrap doctor      # one line per environment check
 ```
 
@@ -513,7 +513,9 @@ Rules evaluate in policy order; **the first match wins**
 (firewall order — put specific allows before broad asks). The
 three match kinds:
 
-- `exec.path`: glob against the binary (`fnmatch`); a bare
+- `exec.path`: absolute-path glob against the binary (`fnmatch`;
+  a relative pattern like `curl` is a policy error, write
+  `/usr/bin/curl` or `/*`); a bare
   command like `curl` also matches its resolution under the
   sandbox `PATH` (`/usr/bin:/bin`), so a `/usr/bin/curl` glob
   catches `curl` even when a host shim shadows it on the host
