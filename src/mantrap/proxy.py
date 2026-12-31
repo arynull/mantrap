@@ -236,13 +236,19 @@ _METADATA_NAMES = frozenset(
 )
 
 
+def _is_metadata_ip(address) -> bool:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return address in _METADATA_IP_LITERALS
+
+
 def is_metadata_endpoint(host: str) -> bool:
     """True when host is a cloud instance-metadata endpoint."""
     normalized = normalize_host(strip_brackets(host))
     if normalized in _METADATA_NAMES:
         return True
     ip = parse_ip(normalized)
-    return ip is not None and ip in _METADATA_IP_LITERALS
+    return ip is not None and _is_metadata_ip(ip)
 
 
 def domain_allowed(host: str, allow_domains: list[str]) -> bool:
@@ -277,7 +283,8 @@ def domain_allowed(host: str, allow_domains: list[str]) -> bool:
 
 def is_special_ip(address) -> bool:
     """True for non-public IPs: loopback, private, link-local,
-    multicast, reserved, or unspecified."""
+    multicast, reserved, unspecified, or not globally reachable
+    (shared/CGNAT space is neither private nor global)."""
     return (
         address.is_loopback
         or address.is_private
@@ -285,6 +292,7 @@ def is_special_ip(address) -> bool:
         or address.is_multicast
         or address.is_reserved
         or address.is_unspecified
+        or not address.is_global
     )
 
 
@@ -662,7 +670,16 @@ class FilteringProxy:
         return ips, None
 
     def guard(self, ips: list[str]) -> str | None:
-        """Private-IP check; returns the deny reason or None."""
+        """Private-IP check; returns the deny reason or None.
+
+        The metadata blocklist applies to resolved addresses too,
+        not only to the requested host spelling, and wins even
+        when allow_private_ips is set.
+        """
+        for text in ips:
+            address = parse_ip(text)
+            if address is not None and _is_metadata_ip(address):
+                return "metadata_blocklisted"
         if self.allow_private_ips:
             return None
         for text in ips:
