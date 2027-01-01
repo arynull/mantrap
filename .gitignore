@@ -9,7 +9,6 @@ ERROR_LOG.md
 prompts/
 
 # local test suite (not published)
-tests/
 
 # local secrets
 .telegram.env

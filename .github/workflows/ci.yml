@@ -16,6 +16,16 @@ jobs:
       - run: pip install ruff
       - run: ruff check src/
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest pyyaml
+      - run: python -m pytest tests/ -q
+
   install-and-smoke:
     runs-on: ubuntu-latest
     steps:
@@ -62,8 +72,6 @@ jobs:
           fs:
             read: [/usr, /bin, /lib, /lib64, /etc]
             write: [/tmp/mt-ws/workspace]
-          env:
-            allow: [PATH]
           network:
             mode: none
           YAML
