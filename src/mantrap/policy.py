@@ -61,6 +61,56 @@ class PolicyError(ValueError):
     """Raised when a policy file is missing or invalid."""
 
 
+class _PolicyLoader(yaml.SafeLoader):
+    """SafeLoader that refuses duplicate mapping keys.
+
+    PyYAML otherwise keeps the last value silently, so a repeated
+    ``network:`` block or gate ``action:`` would override the first
+    one without any sign the policy said two different things.
+    Merge keys keep their usual meaning: an explicit key may still
+    override a merged one.
+    """
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self._checked_nodes = set()
+
+    def construct_mapping(self, node, deep=False):
+        if isinstance(node, yaml.MappingNode):
+            self._reject_duplicate_keys(node, self._checked_nodes)
+        return super().construct_mapping(node, deep=deep)
+
+    def _reject_duplicate_keys(self, node, seen_nodes):
+        if id(node) in seen_nodes:
+            return
+        seen_nodes.add(id(node))
+        seen_keys = set()
+        for key_node, value_node in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                merged = (
+                    value_node.value
+                    if isinstance(value_node, yaml.SequenceNode)
+                    else [value_node]
+                )
+                for subnode in merged:
+                    if isinstance(subnode, yaml.MappingNode):
+                        self._reject_duplicate_keys(subnode, seen_nodes)
+                continue
+            key = self.construct_object(key_node, deep=True)
+            try:
+                duplicate = key in seen_keys
+            except TypeError:
+                continue
+            if duplicate:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"duplicate key {key!r} in policy",
+                    key_node.start_mark,
+                )
+            seen_keys.add(key)
+
+
 @dataclass
 class NetworkPolicy:
     """Validated `network` section of the policy."""
@@ -161,7 +211,7 @@ def load_policy(path: Path) -> tuple[Policy, str]:
         raise PolicyError(f"cannot read policy file {path}: {exc}") from exc
     digest = hashlib.sha256(raw_bytes).hexdigest()
     try:
-        data = yaml.safe_load(raw_bytes.decode("utf-8"))
+        data = yaml.load(raw_bytes.decode("utf-8"), Loader=_PolicyLoader)
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
         raise PolicyError(f"invalid YAML in {path}: {exc}") from exc
     if data is None:

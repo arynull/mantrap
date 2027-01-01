@@ -34,7 +34,7 @@ pip install .
 Verify the install:
 
 ```sh
-mantrap --version   # 1.7.10
+mantrap --version   # 1.7.11
 mantrap doctor      # one line per environment check
 ```
 
@@ -348,7 +348,9 @@ gates:                 # approval gates: the mantrap interlock
 ```
 
 Rules: paths must be absolute, must exist, and must not escape via
-`..`. Unknown keys are rejected. A name in `env.allow` that is
+`..`. Unknown keys and duplicate keys are rejected — a repeated
+`network:` block or gate `action:` never silently overrides the
+first one. A name in `env.allow` that is
 missing from the caller's environment is a fail-closed error. A
 secret NAME may not also appear in `env.allow` — one variable, one
 source of truth. Secret names must match `[A-Za-z_][A-Za-z0-9_]*`.
