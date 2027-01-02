@@ -759,20 +759,24 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mantrap",
         description="Run untrusted commands in a bubblewrap sandbox.",
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_init = sub.add_parser("init", help="scaffold ./mantrap.yaml")
+    def add_command(name: str, **kwargs: str) -> argparse.ArgumentParser:
+        return sub.add_parser(name, allow_abbrev=False, **kwargs)
+
+    p_init = add_command("init", help="scaffold ./mantrap.yaml")
     p_init.add_argument(
         "--force",
         action="store_true",
         help="overwrite an existing mantrap.yaml",
     )
 
-    p_run = sub.add_parser("run", help="run a command in the sandbox")
+    p_run = add_command("run", help="run a command in the sandbox")
     _add_run_flags(p_run)
     p_run.add_argument(
         "workload",
@@ -780,7 +784,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="command after --, e.g. mantrap run -- id -u",
     )
 
-    p_exec = sub.add_parser(
+    p_exec = add_command(
         "exec",
         help="run a command in the sandbox with extra write mounts",
     )
@@ -800,21 +804,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--add-write /home/user/out -- make build",
     )
 
-    p_doctor = sub.add_parser("doctor", help="check the sandbox environment")
+    p_doctor = add_command("doctor", help="check the sandbox environment")
     p_doctor.add_argument(
         "--json",
         action="store_true",
         help="print checks as JSON",
     )
 
-    p_keygen = sub.add_parser("keygen", help="create the audit-log signing key")
+    p_keygen = add_command("keygen", help="create the audit-log signing key")
     p_keygen.add_argument(
         "--rotate",
         action="store_true",
         help="replace the existing key (old signatures stay verifiable)",
     )
 
-    p_audit = sub.add_parser("audit", help="show the audit log")
+    p_audit = add_command("audit", help="show the audit log")
     p_audit.add_argument(
         "--verify",
         action="store_true",
@@ -840,7 +844,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="print records as JSON (one per line)",
     )
 
-    p_snapshot = sub.add_parser(
+    p_snapshot = add_command(
         "snapshot", help="snapshot the policy's writable workspace"
     )
     p_snapshot.add_argument(
@@ -852,14 +856,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="label stored with the snapshot",
     )
 
-    p_snapshots = sub.add_parser("snapshots", help="list snapshots")
+    p_snapshots = add_command("snapshots", help="list snapshots")
     p_snapshots.add_argument(
         "--json",
         action="store_true",
         help="print snapshots as JSON (one per line)",
     )
 
-    p_rollback = sub.add_parser(
+    p_rollback = add_command(
         "rollback", help="restore the workspace from a snapshot"
     )
     p_rollback.add_argument("snap_id", help="snapshot id from `snapshots`")
